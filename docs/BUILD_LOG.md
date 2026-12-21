@@ -1,0 +1,75 @@
+# Build log: Password Breach Checker
+
+Step-by-step notes from building this project, written so you can follow along and build it yourself.
+
+## Step 1: Understand the problem
+
+Goal: tell people if their password is in a data breach without ever learning or sending the password.
+
+Key idea: **k-anonymity**. Send only a small, shared piece of information, a 5-character hash prefix that
+hundreds of passwords have in common. Then do the final match locally.
+
+## Step 2: Hash locally
+
+```python
+import hashlib
+hashlib.sha1("password".encode()).hexdigest().upper()
+# '5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8'
+```
+
+Split it: `5BAA6` (sent) + `1E4C9B93F...` (kept).
+
+Note: SHA-1 is not safe for *storing* passwords, but here it is only a lookup key that matches the dataset's format.
+
+## Step 3: Query the range API
+
+`GET https://api.pwnedpasswords.com/range/5BAA6` with the headers:
+
+- `User-Agent`: required by the API
+- `Add-Padding: true`: hides the real response size
+
+The response is plain text, one `SUFFIX:COUNT` per line. Padding lines have count `0`.
+
+## Step 4: Match the suffix locally
+
+Loop over the lines and compare suffixes. Found → return the count. Not found → `0`.
+
+## Step 5: Strength analysis
+
+Estimate entropy as `length × log2(character set size)`, then apply penalties for:
+
+- common words, including "leetspeak" swaps like `p@ssw0rd`
+- keyboard and alphabet sequences (`qwer`, `abcd`, `1234`)
+- 3+ repeated characters
+- years (`19xx`, `20xx`)
+
+Each penalty adds a plain-English reason, so the user learns *why*.
+
+## Step 6: Command-line interface
+
+- `getpass` hides input and keeps it out of shell history
+- `--explain` prints the hash split, which is great for demos and screenshots
+- Exit codes make it usable in scripts
+
+## Step 7: Web version
+
+The same logic in JavaScript. `crypto.subtle.digest("SHA-1", …)` runs the hash in the browser. The API supports CORS, so
+the page calls it directly with no backend.
+
+## Step 8: Tests
+
+The API call is passed in as a function, so tests can swap in a fake. The most important test proves that **only
+the 5-character prefix is ever sent**.
+
+## What I learned
+
+- Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
+- Hashing is not encryption, and the right hash depends on the job (lookup vs storage)
+- Making code testable (passing in the network call) makes security properties provable
+
+## Screenshots to capture for the post
+
+- [ ] `python -m checker --explain` showing the 5-character prefix
+- [ ] A breached result for an obviously bad password like `password123`
+- [ ] The web page showing the highlighted prefix
+- [ ] `pytest -v` all passing

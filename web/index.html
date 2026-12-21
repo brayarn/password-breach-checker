@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Password Breach Checker</title>
+<style>
+  :root { --bg:#0f1419; --card:#1a2129; --text:#e6edf3; --muted:#8b98a5; --accent:#3fb950;
+          --bad:#f85149; --warn:#d29922; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, sans-serif;
+         display:flex; justify-content:center; padding:40px 16px; }
+  main { width:100%; max-width:620px; }
+  h1 { font-size:1.6rem; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border-radius:12px; padding:20px; margin-bottom:16px; }
+  .row { display:flex; gap:8px; }
+  input { flex:1; padding:12px; border-radius:8px; border:1px solid #30363d; background:#0d1117;
+          color:var(--text); font-size:1rem; }
+  button { padding:12px 18px; border:0; border-radius:8px; background:var(--accent); color:#0d1117;
+           font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  label.toggle { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:.9rem; margin-top:8px; }
+  .hash { font-family:var(--mono); font-size:.85rem; word-break:break-all; }
+  .sent { color:var(--warn); font-weight:700; }
+  .kept { color:var(--muted); }
+  .result { font-size:1.15rem; font-weight:600; }
+  .bad { color:var(--bad); } .ok { color:var(--accent); }
+  .meter { height:8px; background:#30363d; border-radius:4px; overflow:hidden; margin:8px 0; }
+  .meter div { height:100%; transition: width .3s; }
+  ul { margin:6px 0; padding-left:20px; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Password Breach Checker</h1>
+  <p class="sub">Checks a password against known data breaches. Your password is hashed in this
+    browser and never leaves it; only the first 5 characters of the hash are sent.</p>
+
+  <div class="card">
+    <form id="form" class="row" autocomplete="off">
+      <input id="pw" type="password" placeholder="Enter a password to check" aria-label="Password">
+      <button id="go" type="submit">Check</button>
+    </form>
+    <label class="toggle"><input type="checkbox" id="show"> Show password</label>
+  </div>
+
+  <div class="card" id="privacy" hidden>
+    <strong>What gets sent</strong>
+    <p class="hash">SHA-1: <span class="sent" id="prefix"></span><span class="kept" id="suffix"></span></p>
+    <p class="muted">Only the <span class="sent">highlighted 5 characters</span> go to the API. It replies
+      with every breached hash that starts the same way (<span id="matches">…</span> of them), and this page
+      looks for yours locally.</p>
+  </div>
+
+  <div class="card" id="breach" hidden><div class="result" id="breachText"></div></div>
+
+  <div class="card" id="strength" hidden>
+    <strong>Strength: <span id="label"></span></strong> <span class="muted" id="bits"></span>
+    <div class="meter"><div id="bar"></div></div>
+    <ul id="issues"></ul>
+    <div id="tipsWrap"><span class="muted">Tips</span><ul id="tips"></ul></div>
+  </div>
+
+  <p class="muted">Data: <a href="https://haveibeenpwned.com/Passwords" style="color:var(--muted)">Pwned Passwords</a>
+    by Troy Hunt. Strength scores are rough estimates for learning, not a guarantee.</p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function sha1Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+async function checkBreach(hash) {
+  const prefix = hash.slice(0, 5), suffix = hash.slice(5);
+  const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, { headers: { "Add-Padding": "true" } });
+  if (!res.ok) throw new Error(`API returned ${res.status}`);
+  const lines = (await res.text()).split(/\r?\n/);
+  let count = 0, real = 0;
+  for (const line of lines) {
+    const [s, c] = line.split(":");
+    if (+c > 0) real++;
+    if (s === suffix) count = parseInt(c, 10) || 0;
+  }
+  return { count, real };
+}
+
+// Mirrors checker/core.py analyze_strength
+const COMMON = ["password","passw0rd","qwerty","letmein","welcome","admin","login","monkey","dragon",
+  "master","football","baseball","iloveyou","sunshine","princess","shadow","superman","trustno1","abc123"];
+const ROWS = ["qwertyuiop","asdfghjkl","zxcvbnm","1234567890","abcdefghijklmnopqrstuvwxyz"];
+
+function charsetSize(pw) {
+  let n = 0;
+  if (/[a-z]/.test(pw)) n += 26;
+  if (/[A-Z]/.test(pw)) n += 26;
+  if (/[0-9]/.test(pw)) n += 10;
+  if (/[!-\/:-@\[-`{-~ ]/.test(pw)) n += 33;
+  if (/[^\x00-\x7f]/.test(pw)) n += 100;
+  return n;
+}
+function hasSequence(pw, run = 4) {
+  const low = pw.toLowerCase();
+  return ROWS.some(row => {
+    for (let i = 0; i + run <= row.length; i++) {
+      const c = row.slice(i, i + run);
+      if (low.includes(c) || low.includes([...c].reverse().join(""))) return true;
+    }
+    return false;
+  });
+}
+function analyze(pw) {
+  const issues = [], tips = [];
+  let entropy = pw ? pw.length * Math.log2(charsetSize(pw)) : 0;
+  if (pw.length < 8) { issues.push(`Only ${pw.length} characters long`);
+    tips.push("Use at least 12 characters; a passphrase of 4+ random words works well"); }
+  else if (pw.length < 12) { issues.push("Shorter than 12 characters"); tips.push("Add a few more characters or words"); }
+  const low = pw.toLowerCase();
+  const leet = low.replace(/[0134@$5!]/g, ch => ({"0":"o","1":"i","3":"e","4":"a","@":"a","$":"s","5":"s","!":"i"})[ch]);
+  if (COMMON.some(w => low.includes(w) || leet.includes(w))) {
+    issues.push("Contains a very common password word");
+    tips.push("Avoid well-known words like 'password' or 'qwerty', even with symbol swaps");
+    entropy = Math.min(entropy, 20);
+  }
+  if (/(.)\1{2,}/.test(pw)) { issues.push("Repeats the same character 3+ times"); entropy *= 0.8; }
+  if (hasSequence(pw)) { issues.push("Contains a keyboard or alphabet sequence (like 'abcd' or 'qwer')"); entropy *= 0.8; }
+  if (/(19|20)\d{2}/.test(pw)) { issues.push("Contains what looks like a year"); tips.push("Years and birthdays are easy to guess"); }
+  if (pw && charsetSize(pw) <= 26) tips.push("Mix in uppercase letters, numbers or symbols, or make it longer");
+  const levels = [[28,0,"Very weak"],[36,1,"Weak"],[60,2,"Fair"],[80,3,"Good"],[Infinity,4,"Strong"]];
+  const [, score, label] = levels.find(([max]) => entropy < max);
+  if (!tips.length && score < 4) tips.push("Use a password manager to generate and store long random passwords");
+  return { score, label, bits: Math.round(entropy * 10) / 10, issues, tips };
+}
+
+function renderStrength(r) {
+  const colors = ["#f85149","#f0883e","#d29922","#3fb950","#2ea043"];
+  $("label").textContent = r.label;
+  $("bits").textContent = `(${r.score}/4, ~${r.bits} bits)`;
+  $("bar").style.width = `${(r.score + 1) * 20}%`;
+  $("bar").style.background = colors[r.score];
+  $("issues").innerHTML = ""; $("tips").innerHTML = "";
+  r.issues.forEach(t => $("issues").append(Object.assign(document.createElement("li"), { textContent: t })));
+  r.tips.forEach(t => $("tips").append(Object.assign(document.createElement("li"), { textContent: t })));
+  $("tipsWrap").hidden = !r.tips.length;
+  $("strength").hidden = false;
+}
+
+$("show").addEventListener("change", e => { $("pw").type = e.target.checked ? "text" : "password"; });
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const pw = $("pw").value;
+  if (!pw) return;
+  $("go").disabled = true;
+  const hash = await sha1Hex(pw);
+  $("prefix").textContent = hash.slice(0, 5);
+  $("suffix").textContent = hash.slice(5);
+  $("matches").textContent = "…";
+  $("privacy").hidden = false;
+  renderStrength(analyze(pw));
+  $("breach").hidden = false;
+  $("breachText").className = "result";
+  $("breachText").textContent = "Checking…";
+  try {
+    const { count, real } = await checkBreach(hash);
+    $("matches").textContent = real.toLocaleString();
+    if (count) {
+      $("breachText").className = "result bad";
+      $("breachText").textContent = `Breached: seen ${count.toLocaleString()} times. Don't use this password.`;
+    } else {
+      $("breachText").className = "result ok";
+      $("breachText").textContent = "Not found in known breaches.";
+    }
+  } catch (err) {
+    $("breachText").textContent = `Couldn't reach the breach API (${err.message}). Strength check still works.`;
+  } finally {
+    $("go").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
