@@ -18,7 +18,7 @@ sequenceDiagram
     participant API as Pwned Passwords API
     You->>You: SHA-1("password") = 5BAA61E4C9B93F3F...
     You->>API: GET /range/5BAA6  (first 5 characters only)
-    API-->>You: ~800-1000 hash suffixes that start with 5BAA6, with counts
+    API-->>You: Hundreds of hash suffixes that start with 5BAA6, with counts
     You->>You: Look for our suffix 1E4C9B93F3F... in the list locally
     Note over You: Found → breached (and how many times)
 ```
@@ -63,7 +63,11 @@ Password to check (input hidden):
 BREACHED: seen 10,434,004 times in known data breaches. Do not use it.
 
 Strength: Very weak (0/4, ~20 bits)
+  - Shorter than 12 characters
   - Contains a very common password word
+Tips:
+  * Add a few more characters or words
+  ...
 ```
 
 Useful options:
