@@ -145,6 +145,13 @@ to load into memory, so the tool **binary-searches it on disk**: it jumps to the
 the search area each time. That takes about 36 jumps even for tens of gigabytes. In testing on a 10-million-line
 file (458 MB), each lookup took under a millisecond.
 
+### Caching
+
+Checking the same password twice, or two passwords that share a prefix, only calls the API once. Answers are reused
+for 5 minutes. In the web version, the network view shows "Nothing: reused the answer" when that happens.
+The cache lives **in memory only**: a cache saved to disk would leave a record of which prefixes you checked. It
+disappears when the program exits or the tab closes.
+
 ### 3. Run the web version
 
 Open `web/index.html` in your browser by double-clicking it. Or serve it locally:

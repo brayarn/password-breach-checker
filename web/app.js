@@ -7,14 +7,32 @@ async function sha1Hex(text) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
-async function checkBreach(hash) {
-  const prefix = hash.slice(0, 5), suffix = hash.slice(5);
-  const url = `https://api.pwnedpasswords.com/range/${prefix}`;
+// In-memory cache of API responses (mirrors checker/core.py RangeCache).
+// Memory only: nothing is written to localStorage or disk, so no record of your checks is left behind.
+// Closing or reloading the tab empties it.
+const CACHE_TTL_MS = 5 * 60 * 1000, CACHE_MAX = 100;
+const rangeCache = new Map();   // prefix -> { body, at }; Map keeps insertion order for LRU
+
+async function fetchRange(prefix, url) {
+  const hit = rangeCache.get(prefix);
+  if (hit && performance.now() - hit.at < CACHE_TTL_MS) {
+    rangeCache.delete(prefix); rangeCache.set(prefix, hit);   // mark as recently used
+    return { body: hit.body, fromCache: true, ageS: Math.round((performance.now() - hit.at) / 1000), ms: 0 };
+  }
   const started = performance.now();
   const res = await fetch(url, { headers: { "Add-Padding": "true" } });
   if (!res.ok) throw new Error(`API returned ${res.status}`);
   const body = await res.text();
-  const ms = Math.round(performance.now() - started);
+  rangeCache.delete(prefix);
+  rangeCache.set(prefix, { body, at: performance.now() });
+  while (rangeCache.size > CACHE_MAX) rangeCache.delete(rangeCache.keys().next().value);
+  return { body, fromCache: false, ageS: 0, ms: Math.round(performance.now() - started) };
+}
+
+async function checkBreach(hash) {
+  const prefix = hash.slice(0, 5), suffix = hash.slice(5);
+  const url = `https://api.pwnedpasswords.com/range/${prefix}`;
+  const { body, fromCache, ageS, ms } = await fetchRange(prefix, url);
   const lines = body.split(/\r?\n/).filter(Boolean);
   let count = 0, real = 0;
   for (const line of lines) {
@@ -23,7 +41,7 @@ async function checkBreach(hash) {
     if (s === suffix) count = parseInt(c, 10) || 0;
   }
   // Everything shown in the network view comes from this one real request
-  return { count, real, padding: lines.length - real, bytes: new TextEncoder().encode(body).length, ms, url };
+  return { count, real, padding: lines.length - real, bytes: new TextEncoder().encode(body).length, ms, url, fromCache, ageS };
 }
 
 // Mirrors checker/core.py analyze_strength
@@ -192,11 +210,14 @@ $("form").addEventListener("submit", async e => {
   $("breachText").className = "result";
   $("breachText").textContent = "Checking…";
   try {
-    const { count, real, padding, bytes, ms, url } = await checkBreach(hash);
+    const { count, real, padding, bytes, ms, url, fromCache, ageS } = await checkBreach(hash);
     $("matches").textContent = real.toLocaleString();
-    $("netReq").textContent = `GET ${url}`;
-    $("netRes").textContent = `${(bytes / 1024).toFixed(1)} KB in ${ms} ms: ` +
-      `${real.toLocaleString()} real hash endings + ${padding.toLocaleString()} fake padding entries`;
+    $("netReq").textContent = fromCache ? `Nothing: reused the answer for ${url.slice(-5)} from ${ageS} s ago`
+                                        : `GET ${url}`;
+    $("netHdr").hidden = fromCache;
+    const entries = `${real.toLocaleString()} real hash endings + ${padding.toLocaleString()} fake padding entries`;
+    $("netRes").textContent = fromCache ? `From this tab's memory (no request): ${entries}`
+                                        : `${(bytes / 1024).toFixed(1)} KB in ${ms} ms: ${entries}`;
     $("netKept").textContent = String(hash.length - 5);
     $("netWrap").hidden = false;
     if (count) {

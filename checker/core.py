@@ -11,7 +11,10 @@ import hashlib
 import math
 import re
 import string
+import threading
+import time
 import urllib.request
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 API_URL = "https://api.pwnedpasswords.com/range/{prefix}"
@@ -47,6 +50,54 @@ def fetch_range(prefix: str, timeout: float = 10.0) -> str:
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8")
+
+
+class RangeCache:
+    """Wraps a fetch function with an in-memory cache and polite pacing.
+
+    - Cached ranges are reused for `ttl` seconds, so checking several passwords
+      that share a prefix (or the same one twice) makes only one request.
+    - At most `max_entries` ranges are kept; the least recently used goes first.
+    - `min_interval` spaces out real network requests (useful for bulk checks).
+    - MEMORY ONLY, by design: a cache on disk would leave a record of which
+      prefixes you looked up. Everything here disappears when the program exits.
+    """
+
+    def __init__(self, fetch=None, ttl: float = 300.0, max_entries: int = 256,
+                 min_interval: float = 0.0, clock=time.monotonic, sleep=time.sleep):
+        self._fetch = fetch or fetch_range
+        self.ttl, self.max_entries, self.min_interval = ttl, max_entries, min_interval
+        self._clock, self._sleep = clock, sleep
+        self._entries: OrderedDict[str, tuple[float, str]] = OrderedDict()
+        self._last_request: float | None = None
+        self._lock = threading.Lock()
+        self.hits = self.misses = 0
+
+    def __call__(self, prefix: str) -> str:
+        prefix = prefix.upper()
+        with self._lock:
+            now = self._clock()
+            entry = self._entries.get(prefix)
+            if entry and now - entry[0] < self.ttl:
+                self._entries.move_to_end(prefix)
+                self.hits += 1
+                return entry[1]
+            self.misses += 1
+            if self.min_interval and self._last_request is not None:
+                wait = self.min_interval - (now - self._last_request)
+                if wait > 0:
+                    self._sleep(wait)
+            body = self._fetch(prefix)
+            self._last_request = self._clock()
+            self._entries[prefix] = (self._last_request, body)
+            self._entries.move_to_end(prefix)
+            while len(self._entries) > self.max_entries:
+                self._entries.popitem(last=False)
+            return body
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
 
 
 def count_in_range(suffix: str, range_body: str) -> int:

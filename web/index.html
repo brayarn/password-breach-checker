@@ -35,7 +35,7 @@
       <summary>Show the actual network request</summary>
       <div class="net-log" aria-live="polite">
         <div class="net-line"><span class="net-dir">→ Sent</span> <span><code id="netReq"></code></span></div>
-        <div class="net-line"><span class="net-dir">→ Header</span> <span><code>Add-Padding: true</code> <span class="muted">(hides the real response size)</span></span></div>
+        <div class="net-line" id="netHdr"><span class="net-dir">→ Header</span> <span><code>Add-Padding: true</code> <span class="muted">(hides the real response size)</span></span></div>
         <div class="net-line"><span class="net-dir">← Received</span> <span id="netRes"></span></div>
         <div class="net-line"><span class="net-dir ok">✓ Never sent</span> <span>your password, or the other <b id="netKept"></b> characters of its hash</span></div>
       </div>

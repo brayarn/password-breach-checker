@@ -168,6 +168,22 @@ Details that matter:
 cases (first line, last line, before and after every hash) pass. On a 10-million-line, 458 MB file, lookups took
 about 0.05 ms each with the file cached in memory.
 
+## Step 15 (v0.8): Caching, without leaving a trail
+
+Checking the same password twice, or two that share a prefix, shouldn't call the API twice.
+
+- **`RangeCache`** (Python) and an in-memory `Map` (web) reuse an API answer for 5 minutes
+- **Least-recently-used eviction** keeps memory bounded (256 ranges in Python, 100 on the web)
+- **Polite pacing:** an optional minimum gap between real requests, for checking many passwords at once
+- The network view says *"Nothing: reused the answer for 5BAA6 from 12 s ago"* when no request was made
+
+**The security decision:** most caches are saved to disk to survive restarts. Here that would be a privacy leak,
+because a file of cached prefixes is a record of which passwords someone checked. So the cache is **memory
+only**: no files, no `localStorage`, gone when the program exits or the tab closes. A test checks that the cache
+code never opens files, and the browser test confirms the page uses no storage.
+
+Tests use a **fake clock**, so expiry and pacing are tested exactly and instantly, with no real waiting.
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
@@ -176,6 +192,7 @@ about 0.05 ms each with the file cached in memory.
 - Randomness has to be both secure *and* uniform: `Math.random()` and `x % n` each break it in a different way
 - Security promises are stronger when the platform enforces them: a CSP turns "we don't send your data" into "the browser won't let us"
 - Binary search works on bytes, not just arrays: you can search a 40 GB file in ~36 reads without loading it
+- Performance features can leak data: a cache is a log of what you looked up, so decide where it lives on purpose
 - "Strong" is not one number: the same password can survive centuries or 10 seconds, depending on the attack
 
 ## Screenshots to capture for the post
