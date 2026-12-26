@@ -1,5 +1,9 @@
 # Password Breach Checker
 
+[![tests](https://github.com/brayarn/password-breach-checker/actions/workflows/tests.yml/badge.svg)](https://github.com/brayarn/password-breach-checker/actions/workflows/tests.yml)
+
+**[Try it live in your browser](https://brayarn.github.io/password-breach-checker/web/)**. Nothing to install.
+
 Check whether a password has appeared in a known data breach **without ever sending the password anywhere**.
 
 This is Project 1 of a five-part defensive cybersecurity portfolio. It comes in two versions:
@@ -61,7 +65,7 @@ use cryptographically secure randomness.
 ### 1. Get the code
 
 ```bash
-git clone https://github.com/<your-username>/password-breach-checker.git
+git clone https://github.com/brayarn/password-breach-checker.git
 cd password-breach-checker
 ```
 
@@ -119,6 +123,10 @@ python -m http.server 8000 --directory web
 To publish it for free, enable **GitHub Pages** on your repo (Settings → Pages → Deploy from a branch → `main` / `(root)`). After a minute or two it's live at `https://<your-username>.github.io/password-breach-checker/`. The `index.html` at the top of the repo forwards visitors to `web/`.
 
 ### 4. Run the tests
+
+Every push to GitHub runs the full test suite automatically with GitHub Actions, on Python 3.9–3.13 across
+Linux, Windows and macOS. It also tests the zero-dependency fallback and checks the web page's JavaScript. The badge at
+the top shows the latest result. To run the tests yourself:
 
 The tests run fully offline. The API is replaced with a fake, and one test proves that only the 5-character prefix is sent.
 

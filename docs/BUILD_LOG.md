@@ -105,6 +105,18 @@ A privacy promise is stronger when people can check it. Under each result, the w
 
 Every number comes from the one real request, not from hard-coded text.
 
+## Step 12 (v0.5): Automatic testing with GitHub Actions
+
+Tests only help if they run. `.github/workflows/tests.yml` runs on every push and pull request:
+
+- **Python 3.9 to 3.13 on Linux, plus Windows and macOS**: the README promises "works on any Python 3.9+," so CI
+  checks it
+- **A job with no zxcvbn installed**: proves the zero-dependency fallback really works, generator included
+- **A web job**: checks the page's JavaScript for syntax errors and confirms the bundled files exist
+- **`permissions: contents: read`**: the workflow gets only the access it needs. Least privilege applies to CI too,
+  because a compromised workflow with write access can push code
+- A **badge** at the top of the README shows the latest result
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
@@ -119,5 +131,6 @@ Every number comes from the one real request, not from hard-coded text.
 - [ ] A breached result for an obviously bad password like `password123`
 - [ ] The web page showing the highlighted prefix
 - [ ] `pytest -v` all passing
+- [ ] The Actions tab with every job green, and the badge on the README
 - [ ] The network view open next to the browser's own Network tab, showing the same request
 - [ ] The generator making a passphrase, then "Check it" showing centuries to crack
