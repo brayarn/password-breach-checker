@@ -31,6 +31,13 @@
   ul { margin:6px 0; padding-left:20px; }
   .muted { color:var(--muted); font-size:.9rem; }
   [hidden] { display:none !important; }
+  .seg { display:inline-flex; border:1px solid #30363d; border-radius:8px; overflow:hidden; }
+  .seg button { background:transparent; color:var(--muted); border-radius:0; padding:10px 14px; font-weight:500; }
+  .seg button[aria-pressed="true"] { background:#30363d; color:var(--text); }
+  button.ghost { background:transparent; color:var(--text); border:1px solid #30363d; }
+  .gen-out { font-family:var(--mono); font-size:1.05rem; word-break:break-all; background:#0d1117;
+             border:1px solid #30363d; border-radius:8px; padding:12px; margin:12px 0 8px; min-height:1.5em; }
+  .gen-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   table.crack { width:100%; border-collapse:collapse; margin:6px 0 10px; font-size:.92rem; }
   table.crack td { padding:6px 0; border-bottom:1px solid #30363d; }
   table.crack td:last-child { text-align:right; font-weight:600; white-space:nowrap; padding-left:12px; }
@@ -71,12 +78,31 @@
     <div id="tipsWrap"><span class="muted">Tips</span><ul id="tips"></ul></div>
   </div>
 
+  <div class="card" id="generator">
+    <strong>Need a strong one?</strong>
+    <p class="muted" style="margin:4px 0 12px">Generated in this browser with a secure random source. Nothing is saved or sent.</p>
+    <div class="gen-row">
+      <div class="seg" role="group" aria-label="Type">
+        <button type="button" id="modePhrase" aria-pressed="true">Passphrase</button>
+        <button type="button" id="modeRandom" aria-pressed="false">Random characters</button>
+      </div>
+      <button type="button" id="generate">Generate</button>
+    </div>
+    <div class="gen-out" id="genOut" aria-live="polite"></div>
+    <div class="gen-row">
+      <span class="muted" id="genBits" style="flex:1"></span>
+      <button type="button" class="ghost" id="copy" disabled>Copy</button>
+      <button type="button" class="ghost" id="checkIt" disabled>Check it</button>
+    </div>
+  </div>
+
   <p class="muted">Data: <a href="https://haveibeenpwned.com/Passwords" style="color:var(--muted)">Pwned Passwords</a>
     by Troy Hunt. Strength estimates by <a href="https://github.com/dropbox/zxcvbn" style="color:var(--muted)">zxcvbn</a>; they are estimates, not a guarantee.</p>
 </main>
 
 <!-- zxcvbn (MIT, Dropbox) is bundled in the repo, so no third-party CDN code runs on this page -->
 <script src="vendor/zxcvbn.js"></script>
+<script src="vendor/eff-wordlist.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 
@@ -186,6 +212,67 @@ function renderStrength(r) {
   $("tipsWrap").hidden = !r.tips.length;
   $("strength").hidden = false;
 }
+
+// ---- Generator (mirrors checker/generator.py) ----
+// Uniform random integer in [0, n) from the browser's secure generator.
+// Rejection sampling avoids "modulo bias": plain `x % n` would make some values slightly more likely.
+function randomIndex(n) {
+  const limit = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+  return buf[0] % n;
+}
+const pick = s => s[randomIndex(s.length)];
+
+function generatePassphrase(words = 5) {
+  const list = window.EFF_WORDLIST;
+  const chosen = Array.from({ length: words }, () => pick(list));
+  const cap = chosen.map(w => w[0].toUpperCase() + w.slice(1));
+  cap[randomIndex(words)] += String(randomIndex(10));
+  const bits = words * Math.log2(list.length) + Math.log2(words) + Math.log2(10);
+  return { secret: cap.join("-"), bits };
+}
+
+function generatePassword(length = 20) {
+  const strip = g => [...g].filter(c => !"l1IO0".includes(c)).join("");
+  const groups = ["abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789", "!@#$%^&*-_=+?"].map(strip);
+  const alphabet = groups.join("");
+  const chars = groups.map(pick);
+  while (chars.length < length) chars.push(pick(alphabet));
+  for (let i = chars.length - 1; i > 0; i--) {           // Fisher-Yates shuffle, secure randomness
+    const j = randomIndex(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return { secret: chars.join(""), bits: length * Math.log2(alphabet.length) };
+}
+
+let genMode = "phrase";
+for (const [id, mode] of [["modePhrase", "phrase"], ["modeRandom", "random"]]) {
+  $(id).addEventListener("click", () => {
+    genMode = mode;
+    $("modePhrase").setAttribute("aria-pressed", mode === "phrase");
+    $("modeRandom").setAttribute("aria-pressed", mode === "random");
+    runGenerate();
+  });
+}
+function runGenerate() {
+  if (genMode === "phrase" && !window.EFF_WORDLIST) { $("genOut").textContent = "Word list failed to load."; return; }
+  const { secret, bits } = genMode === "phrase" ? generatePassphrase() : generatePassword();
+  $("genOut").textContent = secret;
+  $("genBits").textContent = `~${bits.toFixed(1)} bits of real randomness`;
+  $("copy").disabled = $("checkIt").disabled = false;
+  $("copy").textContent = "Copy";
+}
+$("generate").addEventListener("click", runGenerate);
+$("copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("genOut").textContent); $("copy").textContent = "Copied"; }
+  catch { $("copy").textContent = "Select and copy manually"; }
+});
+$("checkIt").addEventListener("click", () => {
+  $("pw").value = $("genOut").textContent;
+  $("form").requestSubmit();
+  window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
 
 $("show").addEventListener("change", e => { $("pw").type = e.target.checked ? "text" : "password"; });
 

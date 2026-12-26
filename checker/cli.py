@@ -1,8 +1,10 @@
 """Command-line interface.
 
 Usage:
-    python -m checker            # prompts for a password (hidden input)
-    python -m checker --explain  # also shows the hash split step by step
+    python -m checker                       # check a password (hidden input)
+    python -m checker --explain             # also show the hash split step by step
+    python -m checker --generate            # make a strong passphrase
+    python -m checker --generate password   # make a random password instead
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import getpass
 import sys
 import urllib.error
 
+from .generator import generate_passphrase, generate_password
 from .core import check_password, estimate_strength, fetch_range, sha1_hex, split_hash
 
 
@@ -24,7 +27,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="show what is (and isn't) sent to the API")
     parser.add_argument("--offline", action="store_true",
                         help="skip the breach lookup; strength analysis only")
+    gen = parser.add_argument_group("generator")
+    gen.add_argument("--generate", nargs="?", const="passphrase", choices=["passphrase", "password"],
+                     help="generate a strong passphrase (default) or random password")
+    gen.add_argument("--words", type=int, default=5, help="words in a passphrase (default 5)")
+    gen.add_argument("--length", type=int, default=20, help="length of a random password (default 20)")
+    gen.add_argument("--no-symbols", action="store_true", help="random password without symbols")
+    gen.add_argument("--count", type=int, default=1, help="how many to generate (default 1)")
     args = parser.parse_args(argv)
+
+    if args.generate:
+        return run_generator(args)
 
     password = getpass.getpass("Password to check (input hidden): ")
     if not password:
@@ -70,6 +83,29 @@ def main(argv: list[str] | None = None) -> int:
     if report.engine == "basic":
         print("\n(Install zxcvbn for a much better estimate: pip install zxcvbn)")
     return exit_code
+
+
+def run_generator(args) -> int:
+    try:
+        for _ in range(max(1, min(args.count, 50))):
+            if args.generate == "passphrase":
+                secret, bits = generate_passphrase(words=args.words)
+            else:
+                secret, bits = generate_password(length=args.length, symbols=not args.no_symbols)
+            print(secret)
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        return 2
+    report = estimate_strength(secret)
+    each = " each" if args.count > 1 else ""
+    print(f"\n~{bits} bits of real randomness{each}.", end=" ")
+    if report.crack_times:
+        fast = report.crack_times["Stolen database, fast hash, GPU rig"]
+        print(f"Even against a GPU rig and a fast hash: {fast}.")
+    else:
+        print()
+    print("Store it in a password manager. Nothing generated here is saved or sent anywhere.")
+    return 0
 
 
 if __name__ == "__main__":

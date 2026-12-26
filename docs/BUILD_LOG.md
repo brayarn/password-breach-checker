@@ -77,11 +77,28 @@ The interesting result: zxcvbn still scores `Tr0ub4dor&3` 4/4, yet estimates it 
 a site stored it with a fast hash, versus centuries against a rate-limited login page. Password strength depends on
 how the *website* stores it, not only on the password.
 
+## Step 10 (v0.3): A secure password generator
+
+Telling someone a password is weak isn't much help unless you also give them a better one.
+
+- **Passphrases** from the EFF large wordlist: 7,776 words (6^5, so you could also pick them with five dice).
+  Five words plus a random digit give ~70 bits of randomness, and they're far easier to type than `HE&8i5T&=@Xb`
+- **Random passwords**: 20 characters, at least one of each character type (many sites require it), with
+  easy-to-confuse characters like `l`, `1`, `O` and `0` left out
+- **Secure randomness only**: `secrets` in Python and `crypto.getRandomValues` in the browser, never `random` or
+  `Math.random()`, whose output can be predicted once an attacker has seen enough of it
+- **No modulo bias**: picking a word with `random_number % 7776` makes some words slightly more likely. The web
+  version uses rejection sampling, which throws away the few random values that would cause the skew. Python's
+  `secrets.choice` already does this
+- **Honest entropy**: capitalizing every word adds zero randomness because it's predictable, so it isn't counted
+- A test reads the generator's own source to make sure the insecure `random` module never creeps in
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
 - Hashing is not encryption, and the right hash depends on the job (lookup vs storage)
 - Making code testable (passing in the network call) makes security properties provable
+- Randomness has to be both secure *and* uniform: `Math.random()` and `x % n` each break it in a different way
 - "Strong" is not one number: the same password can survive centuries or 10 seconds, depending on the attack
 
 ## Screenshots to capture for the post
@@ -90,3 +107,4 @@ how the *website* stores it, not only on the password.
 - [ ] A breached result for an obviously bad password like `password123`
 - [ ] The web page showing the highlighted prefix
 - [ ] `pytest -v` all passing
+- [ ] The generator making a passphrase, then "Check it" showing centuries to crack

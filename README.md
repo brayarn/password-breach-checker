@@ -43,6 +43,10 @@ each kind of attack would take:
 The same password can be "uncrackable" or "gone in seconds" depending on how the website stored it. If zxcvbn
 isn't installed, the tool falls back to a simple built-in scorer.
 
+And when a password fails, the tool can **generate a strong replacement**. It makes passphrases from the
+[EFF's word list](https://www.eff.org/dice) (like `Glisten3-Canon-Purple-Oaf-Stucco`) or random passwords. Both
+use cryptographically secure randomness.
+
 ## Try it yourself
 
 ### Requirements
@@ -92,6 +96,9 @@ Useful options:
 
 | Option | What it does |
 | --- | --- |
+| `--generate` | Makes a strong passphrase, such as `Glance-Coronary-Strict-Glisten3-Canon` (~70 bits) |
+| `--generate password` | Makes a 20-character random password instead (~120 bits) |
+| `--words N`, `--length N`, `--count N`, `--no-symbols` | Adjust what `--generate` makes |
 | `--explain` | Shows the full hash, the 5 characters sent and the part kept local |
 | `--offline` | Skips the breach lookup and runs only the strength check |
 
@@ -123,13 +130,16 @@ python -m pytest -v
 password-breach-checker/
 ├── checker/
 │   ├── core.py        # hashing, API lookup, strength analysis
+│   ├── generator.py   # secure passphrase and password generator
+│   ├── data/          # EFF large wordlist (7,776 words)
 │   ├── cli.py         # command-line interface
 │   └── __main__.py    # enables `python -m checker`
 ├── web/
 │   ├── index.html     # browser version (Web Crypto API)
-│   └── vendor/        # zxcvbn.js, bundled so no third-party CDN code runs
+│   └── vendor/        # zxcvbn.js and the EFF wordlist, bundled so no third-party CDN code runs
 ├── tests/
-│   └── test_core.py   # offline unit tests
+│   ├── test_core.py       # offline unit tests
+│   └── test_generator.py  # generator rules and randomness checks
 └── docs/
     ├── BUILD_LOG.md   # step-by-step build notes
     └── linkedin-post.md
@@ -155,6 +165,7 @@ any tool, this one included.
 ## Credits
 
 Breach data: [Pwned Passwords](https://haveibeenpwned.com/Passwords) by Troy Hunt (CC BY 4.0).
+Passphrase words: [EFF large wordlist](https://www.eff.org/dice) by the Electronic Frontier Foundation (CC BY 3.0 US).
 Strength estimates: [zxcvbn](https://github.com/dropbox/zxcvbn) by Dan Wheeler and Dropbox (MIT, bundled in `web/vendor/`).
 
 ## License
