@@ -240,6 +240,20 @@ So the design had to make misuse impossible, not just promise against it:
 
 `tests/test_extension.py` guards the design on every push, and CI packages a ready-to-install zip.
 
+## v1.0.1: Fixing a failing CI job
+
+CI caught a real bug in my own tests. The "no zxcvbn installed" job failed because one bulk-audit test expected
+zxcvbn's strength ratings. Without zxcvbn, the basic scorer rates `Summer2024!` as "Good", so the expected count
+of weak passwords was off.
+
+- **Fix:** the test now uses fixed, fake strength results, so it checks the *audit logic* (breaches, reuse,
+  ranking) whatever scorer is installed
+- **While there:** every file the tests read now names its encoding (UTF-8). Windows defaults to a different one
+- **Robustness:** a site name with characters a Windows console can't show (like an emoji) no longer crashes the
+  report
+
+The CI matrix earned its keep: each combination checks a promise the README makes.
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret

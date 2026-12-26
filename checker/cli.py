@@ -44,6 +44,11 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--no-symbols", action="store_true", help="random password without symbols")
     gen.add_argument("--count", type=int, default=1, help="how many to generate (default 1)")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")  # e.g. an emoji site name on a Windows console
+        except (AttributeError, ValueError):
+            pass
 
     if args.generate:
         return run_generator(args)

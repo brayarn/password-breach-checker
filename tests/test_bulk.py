@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from checker import bulk, cli
+from checker.core import StrengthReport
 
 SAMPLE = Path(__file__).parent.parent / "examples" / "sample-export.csv"
 SECRETS = ["password123", "Summer2024!", "dragon", "Glance-Coronary-Strict-Glisten3-Canon",
@@ -55,7 +56,14 @@ def test_missing_password_column(tmp_path):
         bulk.read_export(f)
 
 
-def test_audit_finds_breaches_reuse_and_weakness():
+def fake_strength(pw):
+    # Fixed strength results, so this test doesn't depend on whether zxcvbn is installed
+    weak = pw in BREACHED
+    return StrengthReport(score=1 if weak else 4, label="Weak" if weak else "Strong", entropy_bits=0.0)
+
+
+def test_audit_finds_breaches_reuse_and_weakness(monkeypatch):
+    monkeypatch.setattr(bulk, "estimate_strength", fake_strength)
     findings = bulk.audit(bulk.read_export(SAMPLE), lookup=fake_lookup)
     by_site = {f.site: f for f in findings}
     assert by_site["Example Mail"].breach_count == 250000
@@ -79,7 +87,7 @@ def test_no_password_in_report_or_screen(tmp_path, capsys):
     report = tmp_path / "report.csv"
     code = cli.main(["--bulk", str(SAMPLE), "--db", str(db), "--report", str(report)])
     screen = capsys.readouterr().out
-    saved = report.read_text()
+    saved = report.read_text(encoding="utf-8")
     assert code == 1  # something was breached
     assert "breached" in screen and "Delete it now" in screen
     for secret in SECRETS:

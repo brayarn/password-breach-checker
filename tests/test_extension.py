@@ -5,9 +5,9 @@ import re
 from pathlib import Path
 
 EXT = Path(__file__).parent.parent / "extension"
-MANIFEST = json.loads((EXT / "manifest.json").read_text())
-CONTENT = (EXT / "content.js").read_text()
-BACKGROUND = (EXT / "background.js").read_text()
+MANIFEST = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
+CONTENT = (EXT / "content.js").read_text(encoding="utf-8")
+BACKGROUND = (EXT / "background.js").read_text(encoding="utf-8")
 
 
 def test_can_only_talk_to_the_breach_api():
