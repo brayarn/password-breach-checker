@@ -54,6 +54,20 @@ And when a password fails, the tool can **generate a strong replacement**. It ma
 [EFF's word list](https://www.eff.org/dice) (like `Glisten3-Canon-Purple-Oaf-Stucco`) or random passwords. Both
 use cryptographically secure randomness.
 
+## Security of the web page
+
+The page sets a strict **Content Security Policy**, a rule list that the browser enforces:
+
+| Rule | What it means |
+| --- | --- |
+| `connect-src https://api.pwnedpasswords.com` | The page can send data to the breach API and **nowhere else** |
+| `script-src 'self'`, `style-src 'self'` | Only this site's own files may run; injected inline code is refused |
+| `default-src 'none'` | Anything not explicitly allowed (images, frames, fonts…) is blocked |
+| `no-referrer` | The API isn't told which page the request came from |
+
+So even if an attacker managed to inject code into the page, the browser would refuse to send your password to
+their server. The tests check these rules on every push, so they can't be loosened by accident.
+
 ## Try it yourself
 
 ### Requirements
@@ -146,11 +160,14 @@ password-breach-checker/
 │   ├── cli.py         # command-line interface
 │   └── __main__.py    # enables `python -m checker`
 ├── web/
-│   ├── index.html     # browser version (Web Crypto API)
+│   ├── index.html     # browser version, with its security policy
+│   ├── app.js         # page logic (Web Crypto API)
+│   ├── style.css
 │   └── vendor/        # zxcvbn.js and the EFF wordlist, bundled so no third-party CDN code runs
 ├── tests/
 │   ├── test_core.py       # offline unit tests
-│   └── test_generator.py  # generator rules and randomness checks
+│   ├── test_generator.py  # generator rules and randomness checks
+│   └── test_web_security.py  # keeps the page's security policy strict
 └── docs/
     ├── BUILD_LOG.md   # step-by-step build notes
     └── linkedin-post.md

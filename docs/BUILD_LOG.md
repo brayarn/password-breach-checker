@@ -117,12 +117,39 @@ Tests only help if they run. `.github/workflows/tests.yml` runs on every push an
   because a compromised workflow with write access can push code
 - A **badge** at the top of the README shows the latest result
 
+## Step 13 (v0.6): Lock the page down with a Content Security Policy
+
+The page promises that your password goes nowhere. A **Content Security Policy (CSP)** makes the browser enforce
+that promise, even if someone injects code into the page:
+
+```
+default-src 'none'; script-src 'self'; style-src 'self';
+connect-src https://api.pwnedpasswords.com; img-src 'self'; base-uri 'none'; form-action 'none'
+```
+
+- Moved all JavaScript to `app.js` and all CSS to `style.css`, and removed every inline `style=""`. A strict CSP
+  blocks inline code, which is how most injection attacks run
+- Added `no-referrer`, so the API isn't told which page sent the request
+- GitHub Pages can't set HTTP headers, so the policy goes in a `<meta>` tag. It covers everything this page needs.
+  (`frame-ancestors` only works as a real header)
+
+**Tested by attacking it** in a real browser, with simulated injected code:
+
+| Attack | Result |
+| --- | --- |
+| `fetch()` the password to another website | Blocked |
+| Injected `<img onerror=…>` and `<script>` | Never ran |
+| Hidden image "beacon" carrying the password in its URL | Blocked; the fake attacker server received nothing |
+
+`tests/test_web_security.py` checks the policy on every push, so it can't be weakened without a failing test.
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
 - Hashing is not encryption, and the right hash depends on the job (lookup vs storage)
 - Making code testable (passing in the network call) makes security properties provable
 - Randomness has to be both secure *and* uniform: `Math.random()` and `x % n` each break it in a different way
+- Security promises are stronger when the platform enforces them: a CSP turns "we don't send your data" into "the browser won't let us"
 - "Strong" is not one number: the same password can survive centuries or 10 seconds, depending on the attack
 
 ## Screenshots to capture for the post

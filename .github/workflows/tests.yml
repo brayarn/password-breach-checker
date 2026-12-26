@@ -51,10 +51,9 @@ jobs:
         with:
           node-version: "22"
       - name: Check the page's script for syntax errors
-        run: |
-          python3 -c "import re;html=open('web/index.html',encoding='utf-8').read();open('page.js','w').write(re.findall(r'<script>(.*?)</script>',html,re.S)[-1])"
-          node --check page.js
+        run: node --check web/app.js
       - name: Check bundled files are present
         run: |
           test -s web/vendor/zxcvbn.js
           test -s web/vendor/eff-wordlist.js
+          test -s web/style.css
