@@ -122,6 +122,8 @@ Useful options:
 | `--words N`, `--length N`, `--count N`, `--no-symbols` | Adjust what `--generate` makes |
 | `--explain` | Shows the full hash, the 5 characters sent and the part kept local |
 | `--offline` | Skips the breach lookup and runs only the strength check |
+| `--bulk FILE.csv` | Audits a whole password-manager export (see below) |
+| `--report OUT.csv` | With `--bulk`, also saves the results to a spreadsheet. It contains no passwords |
 | `--db PATH` | Checks against a downloaded breach list instead of the API. Fully offline (see below) |
 
 Exit codes: `0` not breached, `1` breached, `2` no input, `3` API unreachable. That makes the tool usable in scripts.
@@ -144,6 +146,31 @@ In offline mode nothing at all leaves your machine, not even the 5-character pre
 to load into memory, so the tool **binary-searches it on disk**: it jumps to the middle, reads one line, and halves
 the search area each time. That takes about 36 jumps even for tens of gigabytes. In testing on a 10-million-line
 file (458 MB), each lookup took under a millisecond.
+
+### Audit a whole password manager
+
+Export your passwords to CSV from your password manager or browser, then run:
+
+```bash
+python -m checker --bulk export.csv --report results.csv
+```
+
+```text
+SITE                  USERNAME           PROBLEMS
+Example Bank          alex               breached (900x), reused on 2 entries, weak (fair)
+Example Forum         alex_99            breached (1,500,000x), weak (very weak)
+
+6 entries: 4 breached, 2 reused, 4 weak, 2 fine.
+```
+
+- **It reads exports from** Chrome, Edge, Firefox, Bitwarden, 1Password, LastPass, KeePass/KeePassXC, Proton Pass
+  and others. It finds the right columns automatically.
+- **It finds reused passwords,** which one-at-a-time checks can't see.
+- **Passwords are never shown or saved.** The screen and the report identify entries by site and username only.
+- **Each unique password is checked once,** at most about 10 requests a second. Add `--db` to run it fully offline.
+- Try it safely with the included fake data: `python -m checker --bulk examples/sample-export.csv`
+
+> **Delete the export when you're done.** It holds all your passwords unencrypted. Empty the trash too.
 
 ### Caching
 
@@ -184,6 +211,7 @@ password-breach-checker/
 │   ├── core.py        # hashing, API lookup, strength analysis
 │   ├── generator.py   # secure passphrase and password generator
 │   ├── offline.py     # fully offline lookups (binary search on disk)
+│   ├── bulk.py        # password-manager audit (breaches, reuse, weakness)
 │   ├── data/          # EFF large wordlist (7,776 words)
 │   ├── cli.py         # command-line interface
 │   └── __main__.py    # enables `python -m checker`
@@ -192,10 +220,13 @@ password-breach-checker/
 │   ├── app.js         # page logic (Web Crypto API)
 │   ├── style.css
 │   └── vendor/        # zxcvbn.js and the EFF wordlist, bundled so no third-party CDN code runs
+├── examples/
+│   └── sample-export.csv  # fake passwords for trying --bulk safely
 ├── tests/
 │   ├── test_core.py       # offline unit tests
 │   ├── test_generator.py  # generator rules and randomness checks
 │   ├── test_offline.py    # offline lookups on generated data
+│   ├── test_bulk.py       # export formats, and that passwords never leak into output
 │   └── test_web_security.py  # keeps the page's security policy strict
 └── docs/
     ├── BUILD_LOG.md   # step-by-step build notes
@@ -204,7 +235,6 @@ password-breach-checker/
 
 ## Ideas to extend it
 
-- Check a whole file of passwords, such as an exported password manager vault. Keep this local only.
 - Add a browser extension that warns on sign-up forms
 - Cache range responses to cut down on repeat lookups
 

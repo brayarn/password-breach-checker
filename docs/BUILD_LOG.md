@@ -184,6 +184,31 @@ code never opens files, and the browser test confirms the page uses no storage.
 
 Tests use a **fake clock**, so expiry and pacing are tested exactly and instantly, with no real waiting.
 
+## Step 16 (v0.9): Audit a whole password manager
+
+`python -m checker --bulk export.csv` checks every saved password at once and ranks the problems:
+
+```text
+SITE              USERNAME           PROBLEMS
+Example Bank      alex               breached (900x), reused on 2 entries, weak (fair)
+Example Forum     alex_99            breached (1,500,000x), weak (very weak)
+```
+
+- **Reads many export formats** (Chrome, Firefox, Bitwarden, 1Password, LastPass, KeePassXC…) by matching
+  column names, and handles the invisible "BOM" character some exporters put at the start of the file
+- **Finds password reuse:** grouping entries by password shows that one leak unlocks several accounts.
+  One-at-a-time checks can't see this
+- **Each unique password is checked once,** through the cache and pacing from step 15, or fully offline with `--db`
+
+**Safety rules, each with a test:**
+
+- **Passwords never appear in output.** An end-to-end test runs the real CLI on sample data and fails if any
+  password shows up on screen or in the saved report
+- **Hidden from debug output too:** the `Entry` record is set up so its password doesn't show when it's printed
+  for debugging or in an error message
+- **Passwords are dropped from memory** as soon as the check finishes
+- The tool ends with a reminder to **delete the export,** which holds every password unencrypted
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
@@ -193,6 +218,7 @@ Tests use a **fake clock**, so expiry and pacing are tested exactly and instantl
 - Security promises are stronger when the platform enforces them: a CSP turns "we don't send your data" into "the browser won't let us"
 - Binary search works on bytes, not just arrays: you can search a 40 GB file in ~36 reads without loading it
 - Performance features can leak data: a cache is a log of what you looked up, so decide where it lives on purpose
+- A tool that handles secrets needs tests for what it must NOT do, such as print a password, as much as for what it does
 - "Strong" is not one number: the same password can survive centuries or 10 seconds, depending on the attack
 
 ## Screenshots to capture for the post
@@ -202,5 +228,6 @@ Tests use a **fake clock**, so expiry and pacing are tested exactly and instantl
 - [ ] The web page showing the highlighted prefix
 - [ ] `pytest -v` all passing
 - [ ] The Actions tab with every job green, and the badge on the README
+- [ ] `--bulk examples/sample-export.csv` showing breached and reused entries (fake data only)
 - [ ] The network view open next to the browser's own Network tab, showing the same request
 - [ ] The generator making a passphrase, then "Check it" showing centuries to crack

@@ -6,6 +6,7 @@ Usage:
     python -m checker --generate            # make a strong passphrase
     python -m checker --generate password   # make a random password instead
     python -m checker --db pwnedpasswords.txt   # check fully offline against a downloaded list
+    python -m checker --bulk export.csv     # audit a whole password-manager export
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import getpass
 import sys
 import urllib.error
 
+from . import bulk
 from .offline import OfflineDatabase
 from .generator import generate_passphrase, generate_password
 from .core import check_password, estimate_strength, fetch_range, sha1_hex, split_hash
@@ -31,6 +33,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="skip the breach lookup; strength analysis only")
     parser.add_argument("--db", metavar="PATH",
                         help="check against a downloaded Pwned Passwords file or folder (no network at all)")
+    aud = parser.add_argument_group("bulk audit")
+    aud.add_argument("--bulk", metavar="CSV", help="check every password in a password-manager CSV export")
+    aud.add_argument("--report", metavar="OUT.csv", help="also save the results (no passwords) to a CSV file")
     gen = parser.add_argument_group("generator")
     gen.add_argument("--generate", nargs="?", const="passphrase", choices=["passphrase", "password"],
                      help="generate a strong passphrase (default) or random password")
@@ -54,6 +59,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{args.db} doesn't look sorted by hash, so offline lookups would be wrong.")
             print("Use the downloader's default single-file output, or a folder of range files (-s false).")
             return 2
+
+    if args.bulk:
+        return run_bulk(args, db)
 
     password = getpass.getpass("Password to check (input hidden): ")
     if not password:
@@ -109,6 +117,53 @@ def main(argv: list[str] | None = None) -> int:
     if report.engine == "basic":
         print("\n(Install zxcvbn for a much better estimate: pip install zxcvbn)")
     return exit_code
+
+
+def _short(text: str, width: int) -> str:
+    return text if len(text) <= width else text[: width - 1] + "…"
+
+
+def run_bulk(args, db) -> int:
+    try:
+        entries = bulk.read_export(args.bulk)
+    except (OSError, ValueError, UnicodeDecodeError) as exc:
+        print(f"Couldn't read {args.bulk}: {exc}")
+        return 2
+    if not entries:
+        print("No passwords found in that file.")
+        return 2
+    unique = len({e.password for e in entries})
+    where = f"offline against {db.path}" if db else "with the k-anonymity API (5-character prefixes only)"
+    print(f"Checking {len(entries)} entries ({unique} unique passwords) {where}...")
+
+    def progress(done, total):
+        print(f"\r  {done}/{total}", end="", flush=True)
+
+    lookup = db.count_for_password if db else None
+    try:
+        findings = bulk.audit(entries, lookup=lookup, progress=progress)
+    except (urllib.error.URLError, TimeoutError) as exc:
+        print(f"\nStopped: couldn't reach the breach API ({exc}). Nothing was saved.")
+        return 3
+    finally:
+        entries.clear()  # drop the passwords as soon as we're done with them
+    print()
+
+    problems = [f for f in findings if f.problems]
+    if problems:
+        print(f"\n{'SITE':<32} {'USERNAME':<26} PROBLEMS")
+        for f in problems:
+            print(f"{_short(f.site, 32):<32} {_short(f.username, 26):<26} {', '.join(f.problems)}")
+    s = bulk.summarize(findings)
+    print(f"\n{s['entries']} entries: {s['breached']} breached, {s['reused']} reused, "
+          f"{s['weak']} weak, {s['ok']} fine.")
+    if s["breached"]:
+        print("Change breached passwords first, starting with email and banking accounts.")
+    if args.report:
+        bulk.write_report(findings, args.report)
+        print(f"Report saved to {args.report} (it contains no passwords).")
+    print(f"\nIMPORTANT: {args.bulk} holds your passwords unencrypted. Delete it now, and empty the trash.")
+    return 1 if s["breached"] else 0
 
 
 def run_generator(args) -> int:
