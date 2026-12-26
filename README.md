@@ -30,6 +30,9 @@ sequenceDiagram
 4. Your machine looks for its own suffix in that list.
 5. The `Add-Padding: true` header makes the API add fake entries, so even the size of the response gives nothing away.
 
+The web version proves this as it happens: open **Show the actual network request** under any result to see the exact URL
+that was sent, the response size, and how many entries were real or padding.
+
 The tool also estimates **password strength** with [zxcvbn](https://github.com/dropbox/zxcvbn), Dropbox's open-source
 estimator. It matches passwords against large lists of common passwords, names and words, then estimates how long
 each kind of attack would take:

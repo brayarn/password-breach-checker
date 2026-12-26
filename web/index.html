@@ -31,6 +31,16 @@
   ul { margin:6px 0; padding-left:20px; }
   .muted { color:var(--muted); font-size:.9rem; }
   [hidden] { display:none !important; }
+  details.net { margin-top:14px; border-top:1px solid #30363d; padding-top:12px; }
+  details.net summary { cursor:pointer; color:var(--text); font-weight:600; }
+  .net-log { font-size:.9rem; background:#0d1117; border:1px solid #30363d; border-radius:8px; padding:12px; margin-top:10px;
+             display:flex; flex-direction:column; gap:8px; }
+  .net-line { display:flex; gap:10px; align-items:baseline; }
+  .net-line > :last-child { flex:1; min-width:0; }
+  .net-dir { font-family:var(--mono); color:var(--warn); min-width:7.5em; }
+  .net-dir.ok { color:var(--accent); }
+  .net-log code { font-family:var(--mono); word-break:break-all; }
+  kbd { font-family:var(--mono); font-size:.85em; border:1px solid #30363d; border-radius:4px; padding:0 4px; }
   .seg { display:inline-flex; border:1px solid #30363d; border-radius:8px; overflow:hidden; }
   .seg button { background:transparent; color:var(--muted); border-radius:0; padding:10px 14px; font-weight:500; }
   .seg button[aria-pressed="true"] { background:#30363d; color:var(--text); }
@@ -63,6 +73,18 @@
     <p class="muted">Only the <span class="sent">highlighted 5 characters</span> go to the API. It replies
       with every breached hash that starts the same way (<span id="matches">…</span> of them), and this page
       looks for yours locally.</p>
+    <details id="netWrap" class="net" hidden>
+      <summary>Show the actual network request</summary>
+      <div class="net-log" aria-live="polite">
+        <div class="net-line"><span class="net-dir">→ Sent</span> <span><code id="netReq"></code></span></div>
+        <div class="net-line"><span class="net-dir">→ Header</span> <span><code>Add-Padding: true</code> <span class="muted">(hides the real response size)</span></span></div>
+        <div class="net-line"><span class="net-dir">← Received</span> <span id="netRes"></span></div>
+        <div class="net-line"><span class="net-dir ok">✓ Never sent</span> <span>your password, or the other <b id="netKept"></b> characters of its hash</span></div>
+      </div>
+      <p class="muted" style="margin:10px 0 0">Don't take our word for it: open your browser's developer tools
+        (<kbd>F12</kbd>, or <kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>I</kbd> on a Mac), go to the <b>Network</b> tab and check again.
+        Checking a password makes this one request and no other.</p>
+    </details>
   </div>
 
   <div class="card" id="breach" hidden><div class="result" id="breachText"></div></div>
@@ -113,16 +135,21 @@ async function sha1Hex(text) {
 
 async function checkBreach(hash) {
   const prefix = hash.slice(0, 5), suffix = hash.slice(5);
-  const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, { headers: { "Add-Padding": "true" } });
+  const url = `https://api.pwnedpasswords.com/range/${prefix}`;
+  const started = performance.now();
+  const res = await fetch(url, { headers: { "Add-Padding": "true" } });
   if (!res.ok) throw new Error(`API returned ${res.status}`);
-  const lines = (await res.text()).split(/\r?\n/);
+  const body = await res.text();
+  const ms = Math.round(performance.now() - started);
+  const lines = body.split(/\r?\n/).filter(Boolean);
   let count = 0, real = 0;
   for (const line of lines) {
     const [s, c] = line.split(":");
     if (+c > 0) real++;
     if (s === suffix) count = parseInt(c, 10) || 0;
   }
-  return { count, real };
+  // Everything shown in the network view comes from this one real request
+  return { count, real, padding: lines.length - real, bytes: new TextEncoder().encode(body).length, ms, url };
 }
 
 // Mirrors checker/core.py analyze_strength
@@ -291,8 +318,13 @@ $("form").addEventListener("submit", async e => {
   $("breachText").className = "result";
   $("breachText").textContent = "Checking…";
   try {
-    const { count, real } = await checkBreach(hash);
+    const { count, real, padding, bytes, ms, url } = await checkBreach(hash);
     $("matches").textContent = real.toLocaleString();
+    $("netReq").textContent = `GET ${url}`;
+    $("netRes").textContent = `${(bytes / 1024).toFixed(1)} KB in ${ms} ms: ` +
+      `${real.toLocaleString()} real hash endings + ${padding.toLocaleString()} fake padding entries`;
+    $("netKept").textContent = String(hash.length - 5);
+    $("netWrap").hidden = false;
     if (count) {
       $("breachText").className = "result bad";
       $("breachText").textContent = `Breached: seen ${count.toLocaleString()} times. Don't use this password.`;

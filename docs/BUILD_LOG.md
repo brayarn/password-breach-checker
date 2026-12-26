@@ -93,6 +93,18 @@ Telling someone a password is weak isn't much help unless you also give them a b
 - **Honest entropy**: capitalizing every word adds zero randomness because it's predictable, so it isn't counted
 - A test reads the generator's own source to make sure the insecure `random` module never creeps in
 
+## Step 11 (v0.4): Show the real network request
+
+A privacy promise is stronger when people can check it. Under each result, the web version now has
+**Show the actual network request**:
+
+- The exact URL sent (`GET …/range/2F9E5`) and the `Add-Padding` header
+- What came back: size, time, and how many entries were real hash endings vs fake padding
+- What was never sent: the password, and the other 35 characters of its hash
+- Instructions to confirm it yourself in the browser's developer tools (Network tab)
+
+Every number comes from the one real request, not from hard-coded text.
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
@@ -107,4 +119,5 @@ Telling someone a password is weak isn't much help unless you also give them a b
 - [ ] A breached result for an obviously bad password like `password123`
 - [ ] The web page showing the highlighted prefix
 - [ ] `pytest -v` all passing
+- [ ] The network view open next to the browser's own Network tab, showing the same request
 - [ ] The generator making a passphrase, then "Check it" showing centuries to crack
