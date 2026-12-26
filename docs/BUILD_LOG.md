@@ -252,7 +252,25 @@ of weak passwords was off.
 - **Robustness:** a site name with characters a Windows console can't show (like an emoji) no longer crashes the
   report
 
-The CI matrix earned its keep: each combination checks a promise the README makes.
+## v1.0.2: The CI was red from the start, and why
+
+Every CI run had failed since step 12. The real cause turned out to be outside the code, in **Python 3.9 on
+`ubuntu-latest`**:
+
+> The version '3.9' with architecture 'x64' was not found for Ubuntu 26.04.
+
+GitHub had moved `ubuntu-latest` to Ubuntu 26.04 and stopped building Python 3.9 for it. 3.9 reached end of life in
+October 2025, so it no longer gets security fixes.
+
+- **Fix:** support only Python versions that still get security updates. The minimum is now **3.10**, and CI tests
+  3.10 to 3.14
+- **Found by checking, not guessing:** I checked GitHub's own list of Python builds per Ubuntu version before picking
+  the new range
+- **Also:** updated the CI actions (checkout, setup-python, setup-node, upload-artifact) to their Node 24 versions,
+  clearing the deprecation warnings
+
+**Lesson:** "it passes on my machine" isn't "it passes in CI". The failure was in the *environment*, which can
+change under you without a single line of your code changing. Read the CI error before you fix anything.
 
 ## What I learned
 

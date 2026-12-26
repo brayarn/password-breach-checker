@@ -107,7 +107,7 @@ their server. The tests check these rules on every push, so they can't be loosen
 
 ### Requirements
 
-- Python 3.9 or newer ([download](https://www.python.org/downloads/)), for the command-line version
+- Python 3.10 or newer ([download](https://www.python.org/downloads/)), for the command-line version
 - Any modern browser, for the web version
 - Internet access to `api.pwnedpasswords.com` (free, no API key needed)
 
@@ -227,7 +227,7 @@ To publish it for free, enable **GitHub Pages** on your repo (Settings → Pages
 
 ### 4. Run the tests
 
-Every push to GitHub runs the full test suite automatically with GitHub Actions, on Python 3.9–3.13 across
+Every push to GitHub runs the full test suite automatically with GitHub Actions, on Python 3.10–3.14 across
 Linux, Windows and macOS. It also tests the zero-dependency fallback and checks the web page's JavaScript. The badge at
 the top shows the latest result. To run the tests yourself:
 

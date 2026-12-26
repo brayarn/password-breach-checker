@@ -15,15 +15,17 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        # Python versions that still get security updates. 3.9 reached end of life in October 2025,
+        # and GitHub's Ubuntu 26.04 machines no longer provide it.
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
         include:
           - os: windows-latest
-            python: "3.13"
+            python: "3.14"
           - os: macos-latest
-            python: "3.13"
+            python: "3.14"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -r requirements-dev.txt
@@ -33,10 +35,10 @@ jobs:
     name: Fallback scorer (no zxcvbn installed)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: pip install pytest
       - run: python -m pytest -v
       - name: CLI still works with zero dependencies
@@ -46,8 +48,8 @@ jobs:
     name: Web page JavaScript
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
       - name: Check the page's and extension's scripts for syntax errors
@@ -63,7 +65,7 @@ jobs:
           test -s web/style.css
       - name: Package the browser extension
         run: cd extension && zip -r ../password-breach-checker-extension.zip . -x ".*"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: browser-extension
           path: password-breach-checker-extension.zip
