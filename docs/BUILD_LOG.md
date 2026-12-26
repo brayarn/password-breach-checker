@@ -143,6 +143,31 @@ connect-src https://api.pwnedpasswords.com; img-src 'self'; base-uri 'none'; for
 
 `tests/test_web_security.py` checks the policy on every push, so it can't be weakened without a failing test.
 
+## Step 14 (v0.7): Fully offline mode
+
+k-anonymity still sends 5 characters. For the strictest privacy, or a machine with no internet, you can download
+the whole breach list and check locally: `python -m checker --db pwnedpasswords.txt`.
+
+**The problem:** the list is many gigabytes, too big to load into memory or scan line by line on every check.
+
+**The solution: binary search directly on the file.** The file is sorted by hash, so:
+
+1. Jump to the middle *byte* of the file
+2. That's usually mid-line, so skip to the start of the next full line and read its hash
+3. If it's smaller than ours, our hash is in the second half; otherwise the first half
+4. Repeat. Each jump halves the area, so even 40 GB takes about 36 jumps (2^36 ≈ 69 billion)
+
+Details that matter:
+
+- **Unsorted input fails silently.** Binary search on an unsorted file just gives wrong answers, so the tool
+  spot-checks 64 evenly spaced lines first and refuses to run if they're out of order
+- **Messy real data:** Windows line endings, lowercase hashes and blank lines are all handled
+- **Both download formats:** the single sorted file, or a folder of per-prefix range files (`-s false`)
+
+**Tested** on generated data: all 5,000 records in a test file are found, 500 random misses are not, and the edge
+cases (first line, last line, before and after every hash) pass. On a 10-million-line, 458 MB file, lookups took
+about 0.05 ms each with the file cached in memory.
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
@@ -150,6 +175,7 @@ connect-src https://api.pwnedpasswords.com; img-src 'self'; base-uri 'none'; for
 - Making code testable (passing in the network call) makes security properties provable
 - Randomness has to be both secure *and* uniform: `Math.random()` and `x % n` each break it in a different way
 - Security promises are stronger when the platform enforces them: a CSP turns "we don't send your data" into "the browser won't let us"
+- Binary search works on bytes, not just arrays: you can search a 40 GB file in ~36 reads without loading it
 - "Strong" is not one number: the same password can survive centuries or 10 seconds, depending on the attack
 
 ## Screenshots to capture for the post

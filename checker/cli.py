@@ -5,6 +5,7 @@ Usage:
     python -m checker --explain             # also show the hash split step by step
     python -m checker --generate            # make a strong passphrase
     python -m checker --generate password   # make a random password instead
+    python -m checker --db pwnedpasswords.txt   # check fully offline against a downloaded list
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import getpass
 import sys
 import urllib.error
 
+from .offline import OfflineDatabase
 from .generator import generate_passphrase, generate_password
 from .core import check_password, estimate_strength, fetch_range, sha1_hex, split_hash
 
@@ -27,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="show what is (and isn't) sent to the API")
     parser.add_argument("--offline", action="store_true",
                         help="skip the breach lookup; strength analysis only")
+    parser.add_argument("--db", metavar="PATH",
+                        help="check against a downloaded Pwned Passwords file or folder (no network at all)")
     gen = parser.add_argument_group("generator")
     gen.add_argument("--generate", nargs="?", const="passphrase", choices=["passphrase", "password"],
                      help="generate a strong passphrase (default) or random password")
@@ -39,12 +43,27 @@ def main(argv: list[str] | None = None) -> int:
     if args.generate:
         return run_generator(args)
 
+    db = None
+    if args.db:
+        try:
+            db = OfflineDatabase(args.db)
+        except FileNotFoundError as exc:
+            print(exc)
+            return 2
+        if not db.looks_sorted():
+            print(f"{args.db} doesn't look sorted by hash, so offline lookups would be wrong.")
+            print("Use the downloader's default single-file output, or a folder of range files (-s false).")
+            return 2
+
     password = getpass.getpass("Password to check (input hidden): ")
     if not password:
         print("No password entered.")
         return 2
 
-    if args.explain:
+    if args.explain and db:
+        print(f"\nOffline mode: comparing the full hash against {db.path} on this machine.")
+        print("Nothing is sent anywhere, not even the 5-character prefix.\n")
+    elif args.explain:
         full = sha1_hex(password)
         prefix, suffix = split_hash(full)
         print("\nHow your password stays private:")
@@ -55,7 +74,14 @@ def main(argv: list[str] | None = None) -> int:
         print("     we look for ours locally.\n")
 
     exit_code = 0
-    if not args.offline:
+    if db:
+        count = db.count_for_password(password)
+        if count:
+            print(f"BREACHED: seen {count:,} times in known data breaches. Do not use it.")
+            exit_code = 1
+        else:
+            print("Not found in your downloaded breach list. (That alone doesn't make it strong.)")
+    elif not args.offline:
         try:
             count = check_password(password, fetch=fetch_range)
         except (urllib.error.URLError, TimeoutError) as exc:

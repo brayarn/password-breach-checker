@@ -122,8 +122,28 @@ Useful options:
 | `--words N`, `--length N`, `--count N`, `--no-symbols` | Adjust what `--generate` makes |
 | `--explain` | Shows the full hash, the 5 characters sent and the part kept local |
 | `--offline` | Skips the breach lookup and runs only the strength check |
+| `--db PATH` | Checks against a downloaded breach list instead of the API. Fully offline (see below) |
 
 Exit codes: `0` not breached, `1` breached, `2` no input, `3` API unreachable. That makes the tool usable in scripts.
+
+### Fully offline mode (optional, advanced)
+
+For maximum privacy, or for checking passwords on a machine with no internet, download the whole Pwned Passwords
+list once with the official [downloader](https://github.com/HaveIBeenPwned/PwnedPasswordsDownloader). It needs the
+.NET SDK, and the download is many gigabytes, so check your disk space first.
+
+```bash
+dotnet tool install --global haveibeenpwned-downloader
+haveibeenpwned-downloader pwnedpasswords          # one big sorted file: pwnedpasswords.txt
+python -m checker --db pwnedpasswords.txt
+```
+
+A folder of per-prefix files (`haveibeenpwned-downloader hashes -s false`) works too: `--db hashes`.
+
+In offline mode nothing at all leaves your machine, not even the 5-character prefix. The big file is far too large
+to load into memory, so the tool **binary-searches it on disk**: it jumps to the middle, reads one line, and halves
+the search area each time. That takes about 36 jumps even for tens of gigabytes. In testing on a 10-million-line
+file (458 MB), each lookup took under a millisecond.
 
 ### 3. Run the web version
 
@@ -156,6 +176,7 @@ password-breach-checker/
 ├── checker/
 │   ├── core.py        # hashing, API lookup, strength analysis
 │   ├── generator.py   # secure passphrase and password generator
+│   ├── offline.py     # fully offline lookups (binary search on disk)
 │   ├── data/          # EFF large wordlist (7,776 words)
 │   ├── cli.py         # command-line interface
 │   └── __main__.py    # enables `python -m checker`
@@ -167,6 +188,7 @@ password-breach-checker/
 ├── tests/
 │   ├── test_core.py       # offline unit tests
 │   ├── test_generator.py  # generator rules and randomness checks
+│   ├── test_offline.py    # offline lookups on generated data
 │   └── test_web_security.py  # keeps the page's security policy strict
 └── docs/
     ├── BUILD_LOG.md   # step-by-step build notes

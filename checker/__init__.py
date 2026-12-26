@@ -3,4 +3,4 @@
 from .core import analyze_strength, check_password, estimate_strength, sha1_hex, split_hash
 
 __all__ = ["analyze_strength", "check_password", "estimate_strength", "sha1_hex", "split_hash"]
-__version__ = "0.6.0"
+__version__ = "0.7.0"
