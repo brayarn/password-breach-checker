@@ -54,6 +54,41 @@ And when a password fails, the tool can **generate a strong replacement**. It ma
 [EFF's word list](https://www.eff.org/dice) (like `Glisten3-Canon-Purple-Oaf-Stucco`) or random passwords. Both
 use cryptographically secure randomness.
 
+## Browser extension
+
+The extension warns you **while you sign up or log in** if the password you typed has been in a breach:
+
+> **This password has appeared in data breaches** (10,434,004 times). Attackers try these first. Please choose a
+> different one.
+
+**How it protects your privacy:**
+
+1. When you leave a password field, the extension hashes the password *inside the page*
+2. Only the first 5 characters of the hash are passed to the extension's background worker, which calls the API
+3. The match happens back in the page, so the password and full hash never leave it
+
+| Design choice | Why |
+| --- | --- |
+| Only network access: `api.pwnedpasswords.com` | It physically can't send data anywhere else |
+| No extra permissions (no storage, tabs, history) | It can't record or read anything else |
+| Background accepts only a 5-character prefix, only from itself | Even a bug can't pass it a password |
+| Warning drawn in a closed shadow root | The website can't hide it, restyle it or read it |
+| Works on fields added after the page loads | Catches modern single-page sign-up forms |
+
+### Install it (Chrome, Edge, Brave, Opera)
+
+1. Download this repo (Code → Download ZIP) and unzip it
+2. Open `chrome://extensions` (Edge: `edge://extensions`)
+3. Turn on **Developer mode** (top right)
+4. Click **Load unpacked** and choose the `extension` folder
+
+**Try it on the included demo form:** run `python -m http.server 8000 --directory examples`, open
+`http://localhost:8000/signup-demo.html`, type `password` and click elsewhere. The extension works on `https://` pages
+and `localhost`, but not on files opened by double-clicking.
+
+Every push also builds a ready-to-install zip in the **Actions** tab, under the latest run → Artifacts. It isn't on
+the Chrome Web Store, and Firefox isn't supported yet.
+
 ## Security of the web page
 
 The page sets a strict **Content Security Policy**, a rule list that the browser enforces:
@@ -220,12 +255,18 @@ password-breach-checker/
 │   ├── app.js         # page logic (Web Crypto API)
 │   ├── style.css
 │   └── vendor/        # zxcvbn.js and the EFF wordlist, bundled so no third-party CDN code runs
+├── extension/
+│   ├── manifest.json  # permissions: only the breach API
+│   ├── content.js     # hashes in the page, sends only the prefix
+│   ├── background.js  # the only part that uses the network
+│   └── icons/
 ├── examples/
 │   └── sample-export.csv  # fake passwords for trying --bulk safely
 ├── tests/
 │   ├── test_core.py       # offline unit tests
 │   ├── test_generator.py  # generator rules and randomness checks
 │   ├── test_offline.py    # offline lookups on generated data
+│   ├── test_extension.py  # keeps the extension's permissions and data flow minimal
 │   ├── test_bulk.py       # export formats, and that passwords never leak into output
 │   └── test_web_security.py  # keeps the page's security policy strict
 └── docs/
@@ -235,7 +276,6 @@ password-breach-checker/
 
 ## Ideas to extend it
 
-- Add a browser extension that warns on sign-up forms
 - Cache range responses to cut down on repeat lookups
 
 ## Limitations

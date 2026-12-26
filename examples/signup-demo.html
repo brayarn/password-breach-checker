@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Example sign-up</title>
+<style>body{font:16px system-ui;margin:40px;max-width:460px}label{display:block;margin-top:14px}input{width:100%;padding:8px;font-size:15px;box-sizing:border-box}</style></head>
+<body><h2>Create your account</h2><form>
+<label>Email<input type="email" id="email" value="alex@example.com"></label>
+<label>Password<input type="password" id="pw" autocomplete="new-password"></label>
+<label>Confirm password<input type="password" id="pw2"></label>
+<button type="button" id="other" style="margin-top:16px;padding:8px 14px">Create account</button></form>
+<div id="late"></div>
+<script>setTimeout(()=>{document.getElementById('late').innerHTML='<label>Added later (like a single-page app)<input type="password" id="pw3"></label>'},300)</script>
+</body></html>

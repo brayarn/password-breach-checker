@@ -209,6 +209,37 @@ Example Forum     alex_99            breached (1,500,000x), weak (very weak)
 - **Passwords are dropped from memory** as soon as the check finishes
 - The tool ends with a reminder to **delete the export,** which holds every password unencrypted
 
+## Step 17 (v1.0): Browser extension
+
+The checker now comes to you: a Chrome/Edge extension warns you on any sign-up or login form when you type a
+breached password.
+
+**The challenge:** an extension that reads password fields on every website is exactly what malware looks like.
+So the design had to make misuse impossible, not just promise against it:
+
+1. **Hash in the page, match in the page.** `content.js` hashes the password where it was typed, then sends only
+   the 5-character prefix to the background worker. The API's answer comes back, and the match happens in the page.
+   The password and full hash never cross into the rest of the extension
+2. **One network destination.** `host_permissions` and the extension's CSP allow only `api.pwnedpasswords.com`
+3. **Zero extra permissions:** no storage, tabs, history or cookies
+4. **Strict message checks:** the background worker accepts only a message from its own extension, shaped exactly
+   like `{type: "range", prefix: "5BAA6"}`
+5. **Tamper-resistant warning:** drawn in a *closed shadow root*, so the website's code and CSS can't hide or read it
+
+**Tested in a real Chromium browser** with the extension loaded:
+
+| Check | Result |
+| --- | --- |
+| Breached password in a sign-up form | Warning shown |
+| Strong password | No warning |
+| Password field added after the page loaded | Caught |
+| Fixing the password | Warning disappears |
+| Same password twice | One API call (cached) |
+| Page tries to read the warning | Can't |
+| Any other network request from the extension | None |
+
+`tests/test_extension.py` guards the design on every push, and CI packages a ready-to-install zip.
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
@@ -219,6 +250,7 @@ Example Forum     alex_99            breached (1,500,000x), weak (very weak)
 - Binary search works on bytes, not just arrays: you can search a 40 GB file in ~36 reads without loading it
 - Performance features can leak data: a cache is a log of what you looked up, so decide where it lives on purpose
 - A tool that handles secrets needs tests for what it must NOT do, such as print a password, as much as for what it does
+- When your tool looks like malware (it reads passwords on every site), design it so misuse is impossible, and make that checkable
 - "Strong" is not one number: the same password can survive centuries or 10 seconds, depending on the attack
 
 ## Screenshots to capture for the post
@@ -229,5 +261,6 @@ Example Forum     alex_99            breached (1,500,000x), weak (very weak)
 - [ ] `pytest -v` all passing
 - [ ] The Actions tab with every job green, and the badge on the README
 - [ ] `--bulk examples/sample-export.csv` showing breached and reused entries (fake data only)
+- [ ] The extension warning on a demo sign-up form (`examples/signup-demo.html`)
 - [ ] The network view open next to the browser's own Network tab, showing the same request
 - [ ] The generator making a passphrase, then "Check it" showing centuries to crack

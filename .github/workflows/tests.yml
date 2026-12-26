@@ -50,10 +50,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Check the page's script for syntax errors
-        run: node --check web/app.js
+      - name: Check the page's and extension's scripts for syntax errors
+        run: |
+          node --check web/app.js
+          node --check extension/background.js
+          node --check extension/content.js
+          python3 -c "import json; json.load(open('extension/manifest.json'))"
       - name: Check bundled files are present
         run: |
           test -s web/vendor/zxcvbn.js
           test -s web/vendor/eff-wordlist.js
           test -s web/style.css
+      - name: Package the browser extension
+        run: cd extension && zip -r ../password-breach-checker-extension.zip . -x ".*"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-extension
+          path: password-breach-checker-extension.zip
