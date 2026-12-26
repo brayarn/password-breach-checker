@@ -4,7 +4,7 @@ Check whether a password has appeared in a known data breach **without ever send
 
 This is Project 1 of a five-part defensive cybersecurity portfolio. It comes in two versions:
 
-- **Command line (Python):** no dependencies beyond the standard library
+- **Command line (Python):** runs on the standard library alone; install `zxcvbn` for better strength estimates
 - **Web page:** one HTML file; the hashing runs in your browser
 
 ## How it works: k-anonymity
@@ -30,8 +30,18 @@ sequenceDiagram
 4. Your machine looks for its own suffix in that list.
 5. The `Add-Padding: true` header makes the API add fake entries, so even the size of the response gives nothing away.
 
-The tool also scores **password strength** and explains *why* a password is weak: too short, common words, keyboard
-sequences, repeated characters or years.
+The tool also estimates **password strength** with [zxcvbn](https://github.com/dropbox/zxcvbn), Dropbox's open-source
+estimator. It matches passwords against large lists of common passwords, names and words, then estimates how long
+each kind of attack would take:
+
+| Attack scenario | `Tr0ub4dor&3` |
+| --- | --- |
+| Guessing on a login page with rate limits | centuries |
+| Stolen database, slow hash (bcrypt) | 4 months |
+| Stolen database, fast hash, GPU rig | 10 seconds |
+
+The same password can be "uncrackable" or "gone in seconds" depending on how the website stored it. If zxcvbn
+isn't installed, the tool falls back to a simple built-in scorer.
 
 ## Try it yourself
 
@@ -52,6 +62,14 @@ Or download the ZIP from GitHub and unzip it.
 
 ### 2. Run the command-line version
 
+Optional but recommended, for much better strength estimates:
+
+```bash
+pip install -r requirements.txt
+```
+
+Then run it. On Windows, use `py` instead of `python`; on Mac and Linux, `python3`.
+
 ```bash
 python -m checker
 ```
@@ -62,12 +80,12 @@ Type a password at the prompt. Input is hidden, and nothing is saved or logged.
 Password to check (input hidden):
 BREACHED: seen 10,434,004 times in known data breaches. Do not use it.
 
-Strength: Very weak (0/4, ~20 bits)
-  - Shorter than 12 characters
-  - Contains a very common password word
-Tips:
-  * Add a few more characters or words
-  ...
+Strength: Very weak (0/4, ~1.6 bits, via zxcvbn)
+Estimated time to crack:
+  Guessing on a login page with rate limits     2 minutes
+  Stolen database, slow hash (bcrypt)           less than a second
+  Stolen database, fast hash, GPU rig           less than a second
+  - This is a top-10 common password.
 ```
 
 Useful options:
@@ -88,7 +106,7 @@ python -m http.server 8000 --directory web
 # then visit http://localhost:8000
 ```
 
-To publish it for free, enable **GitHub Pages** on your repo (Settings → Pages) and point it at the `web` folder.
+To publish it for free, enable **GitHub Pages** on your repo (Settings → Pages → Deploy from a branch → `main` / `(root)`). After a minute or two it's live at `https://<your-username>.github.io/password-breach-checker/`. The `index.html` at the top of the repo forwards visitors to `web/`.
 
 ### 4. Run the tests
 
@@ -108,7 +126,8 @@ password-breach-checker/
 │   ├── cli.py         # command-line interface
 │   └── __main__.py    # enables `python -m checker`
 ├── web/
-│   └── index.html     # browser version (Web Crypto API)
+│   ├── index.html     # browser version (Web Crypto API)
+│   └── vendor/        # zxcvbn.js, bundled so no third-party CDN code runs
 ├── tests/
 │   └── test_core.py   # offline unit tests
 └── docs/
@@ -119,14 +138,13 @@ password-breach-checker/
 ## Ideas to extend it
 
 - Check a whole file of passwords, such as an exported password manager vault. Keep this local only.
-- Swap the simple strength scorer for [zxcvbn](https://github.com/dropbox/zxcvbn), which knows millions of common words and names
 - Add a browser extension that warns on sign-up forms
 - Cache range responses to cut down on repeat lookups
 
 ## Limitations
 
-- The strength score is a rough entropy estimate meant for learning. It can rate passwords like `Tr0ub4dor&3` higher
-  than real attackers would. Use a password manager to generate passwords.
+- Strength results are estimates. zxcvbn knows common patterns, but not everything an attacker knows about *you*
+  (pet names, birthdays). Use a password manager to generate passwords.
 - "Not found in breaches" doesn't mean a password is safe. It only means it isn't in this dataset.
 
 ## Responsible use
@@ -137,6 +155,7 @@ any tool, this one included.
 ## Credits
 
 Breach data: [Pwned Passwords](https://haveibeenpwned.com/Passwords) by Troy Hunt (CC BY 4.0).
+Strength estimates: [zxcvbn](https://github.com/dropbox/zxcvbn) by Dan Wheeler and Dropbox (MIT, bundled in `web/vendor/`).
 
 ## License
 

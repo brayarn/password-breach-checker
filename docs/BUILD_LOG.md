@@ -61,11 +61,28 @@ the page calls it directly with no backend.
 The API call is passed in as a function, so tests can swap in a fake. The most important test proves that **only
 the 5-character prefix is ever sent**.
 
+## Step 9 (v0.2): Real strength estimates with zxcvbn
+
+The homemade scorer rated `Tr0ub4dor&3` as "Good." It looks complex, but it's a dictionary word with predictable swaps.
+
+- Swapped in **zxcvbn** (Dropbox), which matches against large lists of common passwords, names and words and
+  estimates real guess counts
+- It's an **optional** Python dependency: if it isn't installed, the tool falls back to the old scorer, so it still
+  runs with no installs
+- The web version **bundles** `zxcvbn.js` in the repo instead of loading it from a CDN. A password page shouldn't run
+  code from a third-party server
+- Show **crack times per attack scenario** instead of only a score
+
+The interesting result: zxcvbn still scores `Tr0ub4dor&3` 4/4, yet estimates it falls in **10 seconds** to a GPU if
+a site stored it with a fast hash, versus centuries against a rate-limited login page. Password strength depends on
+how the *website* stores it, not only on the password.
+
 ## What I learned
 
 - Privacy can be designed into an API: k-anonymity lets a server help you without learning your secret
 - Hashing is not encryption, and the right hash depends on the job (lookup vs storage)
 - Making code testable (passing in the network call) makes security properties provable
+- "Strong" is not one number: the same password can survive centuries or 10 seconds, depending on the attack
 
 ## Screenshots to capture for the post
 

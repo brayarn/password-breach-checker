@@ -73,3 +73,37 @@ def test_issues_explain_why():
     report = analyze_strength("aaaa1999")
     text = " ".join(report.issues)
     assert "characters" in text and "year" in text and "Repeats" in text
+
+
+# --- zxcvbn-backed estimator -------------------------------------------------
+
+from checker import core as core_mod
+
+
+def test_estimate_uses_zxcvbn_when_installed():
+    pytest.importorskip("zxcvbn")
+    report = core_mod.estimate_strength("Tr0ub4dor&3")
+    assert report.engine == "zxcvbn"
+    assert set(report.crack_times) == set(core_mod.CRACK_SCENARIOS.values())
+
+
+def test_estimate_flags_common_password_with_zxcvbn():
+    pytest.importorskip("zxcvbn")
+    report = core_mod.estimate_strength("password1")
+    assert report.score == 0
+    assert report.issues  # zxcvbn gives a warning, e.g. "This is a top-100 common password"
+
+
+def test_estimate_falls_back_without_zxcvbn(monkeypatch):
+    import builtins
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "zxcvbn":
+            raise ImportError
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    report = core_mod.estimate_strength("password")
+    assert report.engine == "basic"
+    assert report.crack_times == {}

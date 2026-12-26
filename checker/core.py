@@ -83,6 +83,9 @@ COMMON_WORDS = {
 KEYBOARD_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890"]
 
 
+LABELS = ["Very weak", "Weak", "Fair", "Good", "Strong"]
+
+
 @dataclass
 class StrengthReport:
     score: int                      # 0 (very weak) .. 4 (strong)
@@ -90,6 +93,46 @@ class StrengthReport:
     entropy_bits: float
     issues: list[str] = field(default_factory=list)
     tips: list[str] = field(default_factory=list)
+    engine: str = "basic"           # "zxcvbn" or "basic"
+    # Human-readable crack-time estimates (zxcvbn only), keyed by scenario
+    crack_times: dict[str, str] = field(default_factory=dict)
+
+
+# Attack scenarios shown to the user, from zxcvbn's crack_times_display
+CRACK_SCENARIOS = {
+    "online_throttling_100_per_hour": "Guessing on a login page with rate limits",
+    "offline_slow_hashing_1e4_per_second": "Stolen database, slow hash (bcrypt)",
+    "offline_fast_hashing_1e10_per_second": "Stolen database, fast hash, GPU rig",
+}
+
+
+def estimate_strength(pw: str) -> StrengthReport:
+    """Best available strength estimate.
+
+    Uses zxcvbn (pattern matching against large dictionaries of common
+    passwords, names and words) when installed; otherwise falls back to
+    the simple built-in entropy heuristic below.
+    """
+    try:
+        from zxcvbn import zxcvbn
+    except ImportError:
+        return analyze_strength(pw)
+
+    result = zxcvbn(pw[:100])  # zxcvbn slows down sharply on huge inputs
+    feedback = result.get("feedback") or {}
+    issues = [feedback["warning"]] if feedback.get("warning") else []
+    tips = list(feedback.get("suggestions") or [])
+    times = result["crack_times_display"]
+    score = int(result["score"])
+    return StrengthReport(
+        score=score,
+        label=LABELS[score],
+        entropy_bits=round(float(result["guesses_log10"]) * 3.3219, 1),  # log2(guesses)
+        issues=issues,
+        tips=tips,
+        engine="zxcvbn",
+        crack_times={label: str(times[key]) for key, label in CRACK_SCENARIOS.items()},
+    )
 
 
 def _charset_size(pw: str) -> int:

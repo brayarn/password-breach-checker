@@ -12,7 +12,7 @@ import getpass
 import sys
 import urllib.error
 
-from .core import analyze_strength, check_password, fetch_range, sha1_hex, split_hash
+from .core import check_password, estimate_strength, fetch_range, sha1_hex, split_hash
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -55,14 +55,20 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print("Not found in known breaches. (That alone doesn't make it strong.)")
 
-    report = analyze_strength(password)
-    print(f"\nStrength: {report.label} ({report.score}/4, ~{report.entropy_bits} bits)")
+    report = estimate_strength(password)
+    print(f"\nStrength: {report.label} ({report.score}/4, ~{report.entropy_bits} bits, via {report.engine})")
+    if report.crack_times:
+        print("Estimated time to crack:")
+        for scenario, when in report.crack_times.items():
+            print(f"  {scenario:<45} {when}")
     for issue in report.issues:
         print(f"  - {issue}")
     if report.tips:
         print("Tips:")
         for tip in report.tips:
             print(f"  * {tip}")
+    if report.engine == "basic":
+        print("\n(Install zxcvbn for a much better estimate: pip install zxcvbn)")
     return exit_code
 
 

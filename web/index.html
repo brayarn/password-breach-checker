@@ -15,7 +15,7 @@
   p.sub { color:var(--muted); margin:0 0 24px; }
   .card { background:var(--card); border-radius:12px; padding:20px; margin-bottom:16px; }
   .row { display:flex; gap:8px; }
-  input { flex:1; padding:12px; border-radius:8px; border:1px solid #30363d; background:#0d1117;
+  #pw { flex:1; padding:12px; border-radius:8px; border:1px solid #30363d; background:#0d1117;
           color:var(--text); font-size:1rem; }
   button { padding:12px 18px; border:0; border-radius:8px; background:var(--accent); color:#0d1117;
            font-weight:600; cursor:pointer; }
@@ -31,6 +31,9 @@
   ul { margin:6px 0; padding-left:20px; }
   .muted { color:var(--muted); font-size:.9rem; }
   [hidden] { display:none !important; }
+  table.crack { width:100%; border-collapse:collapse; margin:6px 0 10px; font-size:.92rem; }
+  table.crack td { padding:6px 0; border-bottom:1px solid #30363d; }
+  table.crack td:last-child { text-align:right; font-weight:600; white-space:nowrap; padding-left:12px; }
 </style>
 </head>
 <body>
@@ -60,14 +63,20 @@
   <div class="card" id="strength" hidden>
     <strong>Strength: <span id="label"></span></strong> <span class="muted" id="bits"></span>
     <div class="meter"><div id="bar"></div></div>
+    <div id="crackWrap" hidden>
+      <span class="muted">Estimated time to crack</span>
+      <table class="crack"><tbody id="crack"></tbody></table>
+    </div>
     <ul id="issues"></ul>
     <div id="tipsWrap"><span class="muted">Tips</span><ul id="tips"></ul></div>
   </div>
 
   <p class="muted">Data: <a href="https://haveibeenpwned.com/Passwords" style="color:var(--muted)">Pwned Passwords</a>
-    by Troy Hunt. Strength scores are rough estimates for learning, not a guarantee.</p>
+    by Troy Hunt. Strength estimates by <a href="https://github.com/dropbox/zxcvbn" style="color:var(--muted)">zxcvbn</a>; they are estimates, not a guarantee.</p>
 </main>
 
+<!-- zxcvbn (MIT, Dropbox) is bundled in the repo, so no third-party CDN code runs on this page -->
+<script src="vendor/zxcvbn.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 
@@ -137,10 +146,38 @@ function analyze(pw) {
   return { score, label, bits: Math.round(entropy * 10) / 10, issues, tips };
 }
 
+const LABELS = ["Very weak","Weak","Fair","Good","Strong"];
+const SCENARIOS = {
+  online_throttling_100_per_hour: "Guessing on a login page with rate limits",
+  offline_slow_hashing_1e4_per_second: "Stolen database, slow hash (bcrypt)",
+  offline_fast_hashing_1e10_per_second: "Stolen database, fast hash, GPU rig",
+};
+
+// Mirrors checker/core.py estimate_strength: zxcvbn if loaded, else the basic scorer
+function estimate(pw) {
+  if (typeof window.zxcvbn !== "function") return { ...analyze(pw), engine: "basic", crack: {} };
+  const r = window.zxcvbn(pw.slice(0, 100));
+  const crack = {};
+  for (const [k, label] of Object.entries(SCENARIOS)) crack[label] = String(r.crack_times_display[k]);
+  return {
+    score: r.score, label: LABELS[r.score], bits: Math.round(r.guesses_log10 * 3.3219 * 10) / 10,
+    issues: r.feedback.warning ? [r.feedback.warning] : [], tips: r.feedback.suggestions || [],
+    engine: "zxcvbn", crack,
+  };
+}
+
 function renderStrength(r) {
   const colors = ["#f85149","#f0883e","#d29922","#3fb950","#2ea043"];
   $("label").textContent = r.label;
-  $("bits").textContent = `(${r.score}/4, ~${r.bits} bits)`;
+  $("bits").textContent = `(${r.score}/4, ~${r.bits} bits, via ${r.engine})`;
+  $("crack").innerHTML = "";
+  for (const [scenario, when] of Object.entries(r.crack)) {
+    const tr = document.createElement("tr");
+    tr.append(Object.assign(document.createElement("td"), { textContent: scenario }),
+              Object.assign(document.createElement("td"), { textContent: when }));
+    $("crack").append(tr);
+  }
+  $("crackWrap").hidden = !Object.keys(r.crack).length;
   $("bar").style.width = `${(r.score + 1) * 20}%`;
   $("bar").style.background = colors[r.score];
   $("issues").innerHTML = ""; $("tips").innerHTML = "";
@@ -162,7 +199,7 @@ $("form").addEventListener("submit", async e => {
   $("suffix").textContent = hash.slice(5);
   $("matches").textContent = "…";
   $("privacy").hidden = false;
-  renderStrength(analyze(pw));
+  renderStrength(estimate(pw));
   $("breach").hidden = false;
   $("breachText").className = "result";
   $("breachText").textContent = "Checking…";
